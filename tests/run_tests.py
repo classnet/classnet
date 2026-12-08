@@ -3,11 +3,12 @@
 
     python tests/run_tests.py
 
-会做四件事：
+会做五件事：
   1. 跑 examples/ 下所有 .cn，与 tests/expected/*.out 逐行比对（运行时行为）；
-  2. 跑一组运行时错误用例，断言错误码出现；
-  3. 对 examples/ 跑 `cn check`，断言 0 个类型错误（检查器不能误报）；
-  4. 跑一组类型错误用例，断言错误码出现（检查器不能静默放过）。
+  2. 用 `run --vm` 再跑一遍 examples/，断言字节码 VM 输出与解释器逐字一致；
+  3. 跑一组运行时错误用例，断言错误码出现；
+  4. 对 examples/ 跑 `cn check`，断言 0 个类型错误（检查器不能误报）；
+  5. 跑一组类型错误用例，断言错误码出现（检查器不能静默放过）。
 """
 
 import os
@@ -25,16 +26,16 @@ ENV = dict(os.environ)
 ENV['PYTHONIOENCODING'] = 'utf-8'
 
 
-def run_file(path, mode='run'):
-    return subprocess.run([sys.executable, str(CN), mode, str(path)],
+def run_file(path, mode='run', extra=()):
+    return subprocess.run([sys.executable, str(CN), mode, *extra, str(path)],
                           cwd=str(ROOT), capture_output=True, text=True,
                           encoding='utf-8', errors='replace', env=ENV)
 
 
-def run_source(source, tmpdir, name, mode='run'):
+def run_source(source, tmpdir, name, mode='run', extra=()):
     path = tmpdir / f'{name}.cn'
     path.write_text(source, encoding='utf-8')
-    return run_file(path, mode)
+    return run_file(path, mode, extra)
 
 
 ERROR_CASES = [
@@ -254,6 +255,77 @@ fun main():
 ]
 
 
+# lambda 捕获专项：解释器与字节码 VM 必须给出完全相同的输出
+CAPTURE_CASES = [
+    ('逃逸闭包', """
+fun make(n: Int) -> (Int) -> Int:
+    return x => x + n
+
+fun main():
+    let f = make(5)
+    print(f(1))
+"""),
+    ('引用捕获（外层后改）', """
+fun main():
+    var base = 10
+    let g = x => x + base
+    print(g(1))
+    base = 40
+    print(g(1))
+"""),
+    ('三层嵌套', """
+fun main():
+    let three = a => (b => (c => a + b + c))
+    let t = three(1)(2)
+    print(t(3))
+"""),
+    ('参数遮蔽外层变量', """
+fun main():
+    let n = 100
+    let f = n => n * 2
+    print(f(3))
+"""),
+    ('闭包存入列表', """
+fun make(n: Int) -> (Int) -> Int:
+    return x => x + n
+
+fun main():
+    let fns = [make(10), make(20)]
+    print(fns[0](1))
+    print(fns[1](1))
+"""),
+    ('闭包作为参数', """
+fun make(n: Int) -> (Int) -> Int:
+    return x => x + n
+
+fun apply(f: (Int) -> Int, v: Int) -> Int:
+    return f(v)
+
+fun main():
+    print(apply(make(3), 4))
+"""),
+    ('同一工厂的闭包互不干扰', """
+fun make(n: Int) -> (Int) -> Int:
+    return x => x + n
+
+fun main():
+    let a = make(1)
+    let b = make(2)
+    print(a(0))
+    print(b(0))
+"""),
+    ('循环内创建闭包（逐轮独立）', """
+fun main():
+    var fs = []
+    for i in 0..<3:
+        fs = fs + [x => x + i]
+    print(fs[0](0))
+    print(fs[1](0))
+    print(fs[2](0))
+"""),
+]
+
+
 def main():
     tmpdir = pathlib.Path(tempfile.mkdtemp(prefix='cnet-test-'))
 
@@ -281,6 +353,43 @@ def main():
             print('    ---- 实际 ----')
             for line in actual.strip().splitlines():
                 print('    | ' + line)
+
+    print('== 字节码 VM（输出须与解释器一致）==')
+    for path in EXAMPLES:
+        expected_file = EXPECTED / (path.stem + '.out')
+        if not expected_file.exists():
+            print(f'  SKIP {path.name}: 缺少期望文件 {expected_file.name}')
+            continue
+        result = run_file(path, extra=['--vm'])
+        actual = (result.stdout or '') + (result.stderr or '')
+        expected = expected_file.read_text(encoding='utf-8')
+        if actual.strip() == expected.strip():
+            passed += 1
+            print(f'  PASS {path.name}')
+        else:
+            failed += 1
+            print(f'  FAIL {path.name}: VM 输出与解释器不一致')
+            print('    ---- 期望 ----')
+            for line in expected.strip().splitlines():
+                print('    | ' + line)
+            print('    ---- 实际 ----')
+            for line in actual.strip().splitlines():
+                print('    | ' + line)
+
+    print('== lambda 捕获（解释器 vs VM）==')
+    for name, source in CAPTURE_CASES:
+        interp = run_source(source, tmpdir, 'cap_interp')
+        vm = run_source(source, tmpdir, 'cap_vm', extra=['--vm'])
+        a = ((interp.stdout or '') + (interp.stderr or '')).strip()
+        b = ((vm.stdout or '') + (vm.stderr or '')).strip()
+        if interp.returncode == 0 and a == b and a:
+            passed += 1
+            print(f'  PASS {name}')
+        else:
+            failed += 1
+            print(f'  FAIL {name}')
+            print(f'    解释器(rc={interp.returncode}): {a!r}')
+            print(f'    VM(rc={vm.returncode}):        {b!r}')
 
     print('== 错误诊断 ==')
     for name, source, needle in ERROR_CASES:

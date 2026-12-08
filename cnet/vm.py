@@ -35,14 +35,15 @@ class InterpreterFallback(Exception):
 
 
 class VMClosure:
-    """VM 里构造的 lambda。捕获按「外层帧 locals 列表 + 下标」引用读取，
-    这样外层变量之后被修改，闭包读到的也是新值。"""
+    """VM 里构造的 lambda。捕获的是外层帧局部槽里的 cell，
+    因此外层变量之后被重新赋值，闭包读到的是新值；循环变量每轮换新
+    cell，闭包各自绑定当轮的值。"""
 
     __slots__ = ('code', 'caps')
 
     def __init__(self, code, caps):
         self.code = code
-        self.caps = caps            # [(inner_slot, outer_locals_list, outer_idx), ...]
+        self.caps = caps            # [(inner_slot, cell), ...]
 
     def __cnet_repr__(self):
         return '<lambda>'
@@ -53,13 +54,12 @@ class Frame:
         self.pc = 0
         self.code = code
         self.closure = closure or {}
-        # locals[i] 在函数入口前 n_params 槽被占位（codegen 已经 emit LOCAL_SET 占位）
-        # VM 在 CALL 里把 args 按顺序塞进 locals[0..n_params-1]
+        # 每个局部槽存一个 cell（单元素列表）。闭包捕获的是 cell 本身，
+        # 因此外层变量之后被重新赋值，闭包读到的是新值；循环变量每轮换新
+        # cell，闭包就各自绑定到当轮的值。
         self.locals = [None] * max(code.n_locals, len(code.params))
-        # self.locals 预留足够槽
-        # 入参写入
         for i, val in enumerate(args):
-            self.locals[i] = val
+            self.locals[i] = [val]
 
 
 class VM:
@@ -183,7 +183,8 @@ class VM:
         # 构造局部 env（以 globals 为 parent），把 locals 按名字绑定进去
         env = Env(self.interp.globals, self.filename)
         for name, idx in code.local_names.items():
-            val = frame.locals[idx] if idx < len(frame.locals) else NONE
+            cell = frame.locals[idx] if idx < len(frame.locals) else None
+            val = cell[0] if cell is not None else NONE
             env.define(name, val, mutable=False)
 
         # 执行整个函数体
@@ -284,7 +285,8 @@ def _(_vm, _f, _op, args, _line):
     idx = args[0]
     if idx >= len(_f.locals):
         _f.locals.extend([None] * (idx - len(_f.locals) + 1))
-    _vm.stack.append(_f.locals[idx])
+    cell = _f.locals[idx]
+    _vm.stack.append(cell[0] if cell is not None else None)
     _f.pc += 1
 
 
@@ -294,7 +296,22 @@ def _(_vm, _f, _op, args, _line):
     v = _vm.stack.pop()
     if idx >= len(_f.locals):
         _f.locals.extend([None] * (idx - len(_f.locals) + 1))
-    _f.locals[idx] = v
+    cell = _f.locals[idx]
+    if cell is None:
+        _f.locals[idx] = [v]
+    else:
+        cell[0] = v
+    _f.pc += 1
+
+
+@handler(O.LOCAL_REBIND)
+def _(_vm, _f, _op, args, _line):
+    """给槽换一个新 cell：之前捕获旧 cell 的闭包保留旧值。"""
+    idx = args[0]
+    v = _vm.stack.pop()
+    if idx >= len(_f.locals):
+        _f.locals.extend([None] * (idx - len(_f.locals) + 1))
+    _f.locals[idx] = [v]
     _f.pc += 1
 
 
@@ -734,7 +751,14 @@ def _(_vm, _f, _op, args, _line):
     code = args[0]
     caps = []
     for inner_slot, outer_slot in (args[1] if len(args) > 1 else []):
-        caps.append((inner_slot, _f.locals, outer_slot))
+        cell = _f.locals[outer_slot] if outer_slot < len(_f.locals) else None
+        if cell is None:
+            # 变量在闭包创建之后才赋值：先占一个空 cell，后续赋值写进同一个 cell
+            cell = [None]
+            if outer_slot >= len(_f.locals):
+                _f.locals.extend([None] * (outer_slot - len(_f.locals) + 1))
+            _f.locals[outer_slot] = cell
+        caps.append((inner_slot, cell))
     _vm.stack.append(VMClosure(code, caps))
     _f.pc += 1
 
@@ -974,8 +998,8 @@ def _invoke(self, callee, args, line):
     # VM 里构造的 lambda
     if isinstance(callee, VMClosure):
         prefill = {}
-        for inner_slot, outer_locals, outer_idx in callee.caps:
-            prefill[inner_slot] = outer_locals[outer_idx]
+        for inner_slot, cell in callee.caps:
+            prefill[inner_slot] = cell
         args = list(args)
         code = callee.code
         while len(args) < len(code.params):

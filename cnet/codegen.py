@@ -484,7 +484,8 @@ class Codegen:
         jfalse_idx = len(self.code.instructions)
         self.code.emit(O.JUMP_IF_FALSE, 0, line=line)
         self.code.emit(O.VARIANT_UNWRAP, line=line)
-        self.code.emit(O.LOCAL_SET, item_slot, line=line)
+        # 每轮给循环变量换新 cell：本轮创建的闭包绑定本轮的值
+        self.code.emit(O.LOCAL_REBIND, item_slot, line=line)
         self.loop_stack.append({'break': [], 'continue': []})
         self.emit_block(node.body)
         frame = self.loop_stack.pop()
@@ -653,7 +654,7 @@ class Codegen:
                 self.code.emit(O.CONST_INT, k, line=line)
                 self.code.emit(O.GET_INDEX, line=line)
                 self.code.emit(O.AWAIT, line=line)
-                self.code.emit(O.LOCAL_SET, name_slot, line=line)
+                self.code.emit(O.LOCAL_REBIND, name_slot, line=line)
             body_produces = _block_produces_value(clause.body)
             self.emit_block(clause.body, keep_result=body_produces)
             if body_produces:
@@ -700,7 +701,7 @@ class Codegen:
         jnext = len(self.code.instructions)
         self.code.emit(O.JUMP_IF_FALSE, 0, line=line)
         self.code.emit(O.VARIANT_UNWRAP, line=line)
-        self.code.emit(O.LOCAL_SET, slot_var, line=line)
+        self.code.emit(O.LOCAL_REBIND, slot_var, line=line)
         skip_jumps = []
         if guard is not None:
             self.emit_expr(guard)
@@ -1009,10 +1010,10 @@ class Codegen:
         if isinstance(pattern, N.PBind):
             self.code.emit(O.LOCAL_GET, slot, line=line)
             if pattern.name in self.scope:
-                self.code.emit(O.LOCAL_SET, self.scope[pattern.name], line=line)
+                self.code.emit(O.LOCAL_REBIND, self.scope[pattern.name], line=line)
             else:
                 idx = self._alloc_local(pattern.name)
-                self.code.emit(O.LOCAL_SET, idx, line=line)
+                self.code.emit(O.LOCAL_REBIND, idx, line=line)
             return
         if isinstance(pattern, N.PLiteral):
             self.code.emit(O.LOCAL_GET, slot, line=line)

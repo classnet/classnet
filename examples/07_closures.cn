@@ -1,0 +1,43 @@
+import std.io.{print}
+
+fun make_adder(n: Int) -> (Int) -> Int:
+    return x => x + n
+
+fun apply_twice(f: (Int) -> Int, v: Int) -> Int:
+    return f(f(v))
+
+fun main():
+    # 闭包逃逸：外层帧已返回，闭包仍可调用
+    let add5 = make_adder(5)
+    print("escape = {add5(1)}")
+
+    # 捕获是引用语义：外层变量之后被修改，闭包看到的是新值
+    var base = 1
+    let plus_base = x => x + base
+    print("before = {plus_base(1)}")
+    base = 100
+    print("after = {plus_base(1)}")
+
+    # 两层嵌套：内层闭包捕获外层 lambda 的参数
+    let make_tagger = prefix => (x => x + prefix)
+    let plus7 = make_tagger(7)
+    print("nested = {plus7(1)}")
+
+    # 高阶：lambda 作为参数传入
+    print("higher = {apply_twice(x => x * 3, 2)}")
+
+    # 参数遮蔽同名外层变量：参数优先
+    let shadow = 10
+    let inc = shadow => shadow + 1
+    print("shadow = {inc(1)}")
+
+    # 同一工厂产出的多个闭包互不干扰
+    let a = make_adder(1)
+    let b = make_adder(2)
+    print("independent = {a(0)}, {b(0)}")
+
+    # 循环内创建闭包：每轮独立绑定自己的值
+    var fs = []
+    for i in 0..<3:
+        fs = fs + [x => x + i]
+    print("loop = {fs[0](0)}, {fs[1](0)}, {fs[2](0)}")

@@ -17,7 +17,8 @@
 # DUP          (x → x x)
 # POP          (x → )
 # SWAP         (a b → b a)
-# LOCAL_SET i  (x → )  存到第 i 个局部槽
+# LOCAL_SET i  (x → )  写第 i 个局部槽（槽已有 cell 时写 cell，否则建 cell）
+# LOCAL_REBIND i (x → ) 给第 i 个局部槽换一个新 cell（循环变量逐轮独立绑定）
 # LOCAL_GET i  ( → v)  读第 i 个局部槽
 # LOCAL_MUT i  ( → 看不变)  标记第 i 个槽可变（运行时只存值）
 # GLOBAL_SET n (x → )  全局按名存
@@ -36,6 +37,7 @@ DUP2 = 'DUP2'
 POP = 'POP'
 SWAP = 'SWAP'
 LOCAL_SET = 'LOCAL_SET'
+LOCAL_REBIND = 'LOCAL_REBIND'
 LOCAL_GET = 'LOCAL_GET'
 GLOBAL_SET = 'GLOBAL_SET'
 GLOBAL_GET = 'GLOBAL_GET'
@@ -215,7 +217,7 @@ def _fmt_args(op, args, pool):
         return str(args[0])
     if op == CONST_STR:
         return repr(args[0])
-    if op in (LOCAL_GET, LOCAL_SET, CLOSURE_GET, CLOSURE_SET):
+    if op in (LOCAL_GET, LOCAL_SET, LOCAL_REBIND, CLOSURE_GET, CLOSURE_SET):
         return f'#{args[0]}'
     if op in (GLOBAL_GET, GLOBAL_SET, BUILTIN, NATIVE_NAME, GET_FIELD, SET_FIELD,
               IS_VARIANT, UNWRAP_KIND):

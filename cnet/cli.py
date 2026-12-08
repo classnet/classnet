@@ -166,7 +166,28 @@ USAGE = """classnet v0.3
 """
 
 
+def _init_console():
+    """统一输出编码。
+
+    冻结成 exe 后 stdout 会退回系统区域编码（中文 Windows 上是 cp936），
+    同一段中文在解释器里是 UTF-8、在 exe 里是 GBK，两边对不上。
+    这里显式改成 UTF-8，并把控制台代码页切到 65001 让终端按 UTF-8 渲染。
+    """
+    if sys.platform == 'win32':
+        try:
+            import ctypes
+            ctypes.windll.kernel32.SetConsoleOutputCP(65001)
+        except Exception:
+            pass
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding='utf-8', errors='replace')
+        except Exception:
+            pass
+
+
 def main(argv):
+    _init_console()
     if not argv or argv[0] in ('-h', '--help', 'help'):
         print(USAGE)
         return 0

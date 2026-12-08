@@ -1,2 +1,7 @@
 __pycache__/
 *.pyc
+
+# PyInstaller 构建产物
+build/
+dist/
+*.spec

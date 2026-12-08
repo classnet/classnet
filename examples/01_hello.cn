@@ -1,0 +1,19 @@
+# 01_hello.cn —— 最小可运行的 classnet 程序
+#
+# 展示：actor 定义、消息处理器、spawn / ask / await / `?`
+
+import std.io.{print}
+
+actor Greeter:
+    name: Str
+
+    init(name: Str):
+        self.name = name
+
+    on Hello(who: Str) -> Str:
+        return "hello, {who}! — I am {self.name}"
+
+fun main():
+    g = spawn Greeter("classnet")
+    msg = (await ask g Hello("world"))?
+    print(msg)

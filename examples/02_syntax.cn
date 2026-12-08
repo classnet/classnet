@@ -1,0 +1,44 @@
+# 02_syntax.cn —— 语法骨架：绑定、函数、表达式化控制流、推导式
+
+import std.io.{print}
+
+fun square(x: Int) -> Int => x * x
+
+fun greet(name: Str, greeting: Str = "hello") -> Str:
+    return "{greeting}, {name}"
+
+fun classify(score: Int) -> Str:
+    return if score >= 90:
+        "excellent"
+    elif score >= 60:
+        "pass"
+    else:
+        "retry"
+
+fun main():
+    let name = "classnet"
+    var count = 0
+    count += 1
+    count += 2
+
+    print("{name} v0.1 · count={count}")
+    print(greet("world"))
+    print(greet("world", greeting: "hi"))
+    print("square(7) = {square(7)}")
+
+    for i in 0..<3:
+        let score = 50 + i * 20
+        print("score {score}: {classify(score)}")
+
+    let words = ["alpha", "beta", "gamma"]
+    let short = [w for w in words if w.len() < 5]
+    print("short = {short}")
+
+    let table = {"one": 1, "two": 2}
+    let two = table["two"]
+    print("two -> {two}")
+
+    var total = 0
+    for w in words:
+        total += w.len()
+    print("total letters = {total}")

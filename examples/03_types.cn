@@ -1,0 +1,65 @@
+# 03_types.cn —— Option / Result / sealed / data / 模式匹配
+
+import std.io.{print}
+
+sealed class Shape:
+    case Circle(r: Float)
+    case Rect(w: Float, h: Float)
+    case Point
+
+data class Job:
+    id: Int
+    url: Str
+    retries: Int = 0
+
+fun area(s: Shape) -> Float:
+    return match s:
+        case Circle(r):
+            3.14159 * r * r
+        case Rect(w, h):
+            w * h
+        case Point:
+            0.0
+
+fun safe_div(a: Int, b: Int) -> Result[Int, Str]:
+    if b == 0:
+        return Err("divided by zero")
+    return Ok(a / b)
+
+fun describe(a: Int, b: Int) -> Result[Int, Str]:
+    let q = safe_div(a, b)?
+    return Ok(q)
+
+fun find_user(id: Int) -> Option[Str]:
+    if id == 1:
+        return Some("ada")
+    return None
+
+fun main():
+    print("circle area = {area(Circle(2.0))}")
+    print("rect area   = {area(Rect(3.0, 4.0))}")
+    print("point area  = {area(Point)}")
+
+    let j = Job(1, "https://example.com")
+    print(j)
+    print("id={j.id} retries={j.retries}")
+
+    match safe_div(9, 3):
+        case Ok(v):
+            print("9/3 = {v}")
+        case Err(e):
+            print("error: {e}")
+
+    match describe(1, 0):
+        case Ok(v):
+            print("never {v}")
+        case Err(e):
+            print("propagated: {e}")
+
+    let user = find_user(1) ?? "anonymous"
+    let guest = find_user(2) ?? "nobody"
+    print("user = {user}")
+    print("guest = {guest}")
+
+    let nested = Job(2, "https://example.com/2", retries: 3)
+    print(nested)

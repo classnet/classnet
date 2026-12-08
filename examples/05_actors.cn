@@ -1,0 +1,49 @@
+# 05_actors.cn —— actor 状态、单向 send、请求-应答 ask
+
+import std.io.{print}
+
+actor Counter:
+    var total: Int = 0
+
+    on Add(n: Int):
+        self.total += n
+
+    on Get() -> Int:
+        return self.total
+
+    on Reset():
+        self.total = 0
+
+actor Logger:
+    prefix: Str
+    var lines: Int = 0
+
+    init(prefix: Str):
+        self.prefix = prefix
+
+    on Log(text: Str):
+        self.lines += 1
+        print("[{self.prefix}] {text}")
+
+    on Lines() -> Int:
+        return self.lines
+
+fun main():
+    let c = spawn Counter()
+
+    for _ in 0..<10:
+        send c Add(1)
+
+    let total = (await ask c Get())?
+    print("total = {total}")
+
+    send c Add(90)
+    print("after +90 = {(await ask c Get())?}")
+
+    send c Reset()
+    print("after reset = {(await ask c Get())?}")
+
+    let log = spawn Logger("app")
+    send log Log("服务启动")
+    send log Log("处理请求")
+    print("log lines = {(await ask log Lines())?}")

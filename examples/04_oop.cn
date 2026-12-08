@@ -1,0 +1,52 @@
+# 04_oop.cn —— class / trait / 不可变字段 / 可变字段
+
+import std.io.{print}
+
+trait Shape:
+    fun area() -> Float
+    fun name() -> Str => "shape"
+
+class Point impl Shape:
+    pub x: Float
+    pub y: Float
+    var cached_len: Float = -1.0
+
+    init(x: Float, y: Float):
+        self.x = x
+        self.y = y
+
+    fun len() -> Float:
+        if self.cached_len < 0.0:
+            self.cached_len = (self.x ** 2 + self.y ** 2).sqrt()
+        return self.cached_len
+
+    fun name() -> Str => "point"
+
+    fun area() -> Float => 0.0
+
+class Rect impl Shape:
+    w: Float
+    h: Float
+
+    init(w: Float, h: Float):
+        self.w = w
+        self.h = h
+
+    fun area() -> Float => self.w * self.h
+
+    fun name() -> Str => "rect"
+
+fun describe(s: Shape) -> Str:
+    return "{s.name()} with area {s.area()}"
+
+fun main():
+    let p = Point(3.0, 4.0)
+    print("point len = {p.len()}")
+    print("cached    = {p.len()}")
+
+    let r = Rect(3.0, 4.0)
+    print("rect area = {r.area()}")
+    print("point area = {p.area()}")
+
+    print(describe(p))
+    print(describe(r))

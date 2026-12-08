@@ -1,0 +1,54 @@
+# 06_pool.cn —— worker 池、future 批量等待、select 超时、消息拷贝语义
+
+import std.io.{print}
+
+data class Job:
+    id: Int
+    cost: Int
+
+actor Worker:
+    on Work(job: Job) -> Int:
+        var acc = 0
+        for i in 0..<job.cost:
+            acc += i
+        return acc
+
+    on Echo(items: List[Int]) -> List[Int]:
+        return items
+
+actor Slow:
+    on Sleep(ms: Int) -> Str:
+        var acc = 0
+        for i in 0..<(ms * 1000):
+            acc += 1
+        return "slow done {acc}"
+
+fun main():
+    let workers = [spawn Worker() for _ in 0..<3]
+    let jobs = [Job(i, 100 + i) for i in 0..<6]
+
+    # 先全部发起，再统一等待 —— 这才是并发
+    var futures = []
+    for j in jobs:
+        let w = workers[j.id % workers.len()]
+        futures.push(ask w Work(j))
+
+    var results = []
+    for f in futures:
+        results.push((await f)?)
+    print("results = {results}")
+
+    # select：谁先回来就用谁
+    let a = ask workers[0] Work(Job(9, 20))
+    let b = ask workers[1] Work(Job(10, 2000))
+    select:
+        case r = await a:
+            print("worker#0 wins: {r?}")
+        case r = await b:
+            print("worker#1 wins: {r?}")
+
+    # 消息在投递时深拷贝，发送方后续修改不影响 actor 内的副本
+    let payload = [1, 2, 3]
+    let echoed = (await ask workers[2] Echo(payload))?
+    payload.push(4)
+    print("actor saw {echoed}, sender now {payload}")

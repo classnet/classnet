@@ -1,0 +1,6 @@
+point len = 5.0
+cached    = 5.0
+rect area = 12.0
+point area = 0.0
+point with area 0.0
+rect with area 12.0
